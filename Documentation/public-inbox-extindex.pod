@@ -177,6 +177,14 @@ The extindex locks will be released roughly every 10s to
 allow L<public-inbox-mda(1)> and L<public-inbox-watch(1)>
 processes to write to the extindex.
 
+=head1 PERFORMANCE
+
+To speed up indexing of many inboxes and messages, having EXTINDEX_DIR
+on a separate device from your INBOX_DIRS reduces I/O contention.
+INBOX_DIRS should only use C<indexlevel=basic> and are read-intensive
+compared to indexing of EXTINDEX_DIR (which is presumably using Xapian
+with C<indexlevel> of C<medium> or C<full>).
+
 =head1 CONTACT
 
 Feedback welcome via plain-text mail to L<mailto:meta@public-inbox.org>
