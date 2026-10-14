@@ -2,6 +2,7 @@
 .gitattributes
 .gitignore
 AUTHORS
+CONTRIBUTING
 COPYING
 Documentation/.gitignore
 Documentation/RelNotes/v1.0.0.eml

@@ -42,3 +42,14 @@ disclaimers if saying anything even vaguely positive.
 Replies as solutions to specific problems mentioned by others on
 mailing lists (or similar discussion mediums) is acceptable;
 starting new threads/topics is not.
+
+Marketing should adhere to our CONTRIBUTING guidelines (see top-level
+text file).
+
+Don't give people the wrong impression of this project by relying on
+graphics/video/emoji/audio or anything fancy in marketing.  We avoid
+dependencies on complex graphics stacks (firmware, drivers, display
+servers, etc.).
+
+Promoting commercial interests of any kind (including those of hardware
+manufacturers and hosting services) is not welcome.

@@ -1,0 +1,69 @@
+public-inbox is intended for those who are against the consolidation and
+centralization of influence, power, and wealth in all forms.  Thus we
+reject any efforts to promote commercial interests of any kind, including
+those of computer hardware manufacturers and hosting services.
+
+See HACKING for more technical and patch contribution guidelines.
+
+There are 3 principles in this document:
+1. contributor privacy and anti-marketing
+2. minimizing use of resources
+3. avoid data interchange format proliferation
+
+* On the Internet, nobody knows you're a dog (or robot, or extraterrestrial).
+  Lets keep it that way to preserve contributor privacy.
+
+* Be kind to biological beings and the planet, not mega corporations.
+  Reduce, reuse, recycle.
+
+* Don't ask, don't tell:
+- no promoting or crediting use of non-Free tools, services, dependencies
+- no promoting commercial interests, including "free" tiers
+- no promoting or disclosure of commercial sponsors
+- no promoting anything which requires excessive resources
+  (e.g. >256MB RAM, proof-of-work/stake, etc.)
+
+* Use of corporate email addresses is OK, corporate signatures are not.
+
+* No encouraging disclosure of Real-Life identities of contributors.
+
+* No encouraging disclosure of credentials/accomplishments of any kind.
+
+* No promoting centralized or authoritarian entities.
+
+* We intentionally suck at marketing our Free Software, thus marketing
+  for commercial interests is completely unacceptable.
+  See Documentation/marketing.txt for marketing guidelines for this project.
+
+Anything that hacked git in 2005 ought to be enough for everything today.
+
+Our goal is to make code usable and hackable on all hardware capable
+of running NetBSD[1].  All network facing portions should be accessible
+to users on unreliable, low-bandwidth, high-latency connections.
+
+* Do not assume or encourage the use of modern hardware, broadband
+  Internet, or dependencies on fragile software (e.g. firmware,
+  drivers) that only a few people have the resources and knowledge
+  to maintain.
+
+* Do not use vanity identifiers (e.g hashes and .onion addresses)
+  which are computationally expensive to generate.
+
+* No encouraging others to spend money, view graphics, listen to audio,
+  or download excessively large software or data sets.
+
+* ASCII art is OK for technical descriptions (Graph::Easy for Perl can help)
+
+* ASCII text only, UTF-8 is only for well-established names.
+  Non-ASCII may not be visible without large font packages or graphics.
+
+* Perl POD for manpages, *roff is too verbose.
+
+* No Markdown, too many flavors and some characters need escaping.
+
+* Only share URLs viewable without JavaScript and graphics support.
+
+Send comments via plain text email to <meta@public-inbox.org>
+
+[1] - The goal is to run well on 32-bit x86 with 64MB RAM:
+      https://cdn.netbsd.org/pub/NetBSD/NetBSD-11.0/i386/INSTALL.html
