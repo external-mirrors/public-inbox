@@ -246,8 +246,8 @@ sub sto_export_kw ($$$) {
 # commit every 5s to get under the default DBD::SQLite timeout of 30s
 sub _schedule_checkpoint ($) {
 	my ($self) = @_;
-	add_uniq_timer("$self-ckpt", $PublicInbox::SearchIdx::CHECKPOINT_INTVL,
-			\&_commit, $self, 'barrier');
+	add_uniq_timer("$self-ckpt", $PublicInbox::SearchIdx::COMMIT_INTVL,
+			\&_commit, $self, 'barrier', 1);
 }
 
 # vmd = { kw => [ qw(seen ...) ], L => [ qw(inbox ...) ] }
@@ -654,12 +654,13 @@ sub xchg_stderr {
 	undef;
 }
 
-sub _commit ($$) {
-	my ($self, $cmd) = @_; # cmd is 'done' or 'barrier'
+sub _commit ($$;$) {
+	my ($self, $cmd, $auto) = @_; # cmd is 'done' or 'barrier'
 	my ($errfh, $lei_sock) = @$self{0, 1}; # via sto_barrier_request
 	my @err;
+	my @args = $auto ? (undef, 1) : ();
 	if ($self->{im}) {
-		eval { $self->{im}->$cmd };
+		eval { $self->{im}->$cmd(@args) };
 		push(@err, "E: import $cmd: $@\n") if $@;
 	}
 	delete $self->{lms};
@@ -673,8 +674,8 @@ sub _commit ($$) {
 }
 
 sub barrier {
-	my ($self) = @_;
-	_commit $self, 'barrier';
+	my ($self, $auto) = @_;
+	_commit $self, 'barrier', $auto;
 	add_uniq_timer("$self-check_done", 5, \&check_done, $self);
 	undef;
 }

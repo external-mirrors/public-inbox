@@ -478,7 +478,7 @@ EOM
 			warn "# $r #$docid $ekey ", unpack('H*', $oidbin), "\n";
 			if (update_checkpoint $self) {
 				$x3_doc = $ibx_ck = undef;
-				reindex_checkpoint($self);
+				reindex_checkpoint($self, 1);
 				goto restart;
 			}
 		}
@@ -509,20 +509,20 @@ sub eidx_gc_scan_shards ($) { # TODO: use for lei/store
 DELETE FROM xref3 WHERE docid NOT IN (SELECT num FROM over)
 
 	warn "# eliminated $nr stale xref3 entries\n" if $nr != 0;
-	reindex_checkpoint($self) if update_checkpoint $self;
+	reindex_checkpoint($self, 1) if update_checkpoint $self;
 
 	# fixup from old bugs:
 	$nr = $self->{oidx}->dbh->do(<<'');
 DELETE FROM over WHERE num > 0 AND num NOT IN (SELECT docid FROM xref3)
 
 	warn "# eliminated $nr stale over entries\n" if $nr != 0;
-	reindex_checkpoint($self) if update_checkpoint $self;
+	reindex_checkpoint($self, 1) if update_checkpoint $self;
 
 	$nr = $self->{oidx}->dbh->do(<<'');
 DELETE FROM eidxq WHERE docid NOT IN (SELECT num FROM over)
 
 	warn "# eliminated $nr stale reindex queue entries\n" if $nr != 0;
-	reindex_checkpoint($self) if update_checkpoint $self;
+	reindex_checkpoint($self, 1) if update_checkpoint $self;
 
 	my ($cur) = $self->{oidx}->dbh->selectrow_array(<<EOM);
 SELECT MIN(num) FROM over WHERE num > 0
@@ -549,7 +549,7 @@ SELECT num FROM over WHERE num >= ? ORDER BY num ASC LIMIT 10000
 				$nr += $idx->ipc_do('nr_quiet_rm')
 			}
 			%active_shards = ();
-			reindex_checkpoint($self);
+			reindex_checkpoint($self, 1);
 		}
 	}
 	warn "# eliminated $nr stale Xapian documents\n" if $nr != 0;
@@ -852,7 +852,7 @@ restart:
 
 		if (update_checkpoint $self) {
 			$dbh = $del = $iter = undef;
-			reindex_checkpoint($self); # release lock
+			reindex_checkpoint($self, 1); # release lock
 			$dbh = $self->{oidx}->dbh;
 			goto restart;
 		}
@@ -943,7 +943,7 @@ sub _reindex_check_ibx ($$) {
 		$end = $beg + $slice;
 		$end = $max if $end > $max;
 		update_checkpoint $self and
-			reindex_checkpoint($self); # release lock
+			reindex_checkpoint($self, 1); # release lock
 		($lo, $hi) = ($msgs->[0]->{num}, $msgs->[-1]->{num});
 		$usr //= _unref_stale_range($self, $ibx, "xnum < $lo");
 		my $x3a = $self->{oidx}->dbh->selectall_arrayref(
@@ -1121,7 +1121,7 @@ EOS
 
 		if (update_checkpoint $self) {
 			undef $iter;
-			reindex_checkpoint($self);
+			reindex_checkpoint($self, 1);
 			goto dedupe_restart;
 		}
 	}
@@ -1150,7 +1150,9 @@ EOM
 	local $self->{-opt} = $opt;
 	local $self->{-regen_fmt} = "%u/?\n";
 	local $self->{latest_cmt};
-	local $SIG{USR1} = sub { $self->{need_checkpoint} = 1 };
+	local $SIG{USR1} = sub {
+		$self->{need_checkpoint} = $self->{force_checkpoint} = 1;
+	};
 	my $quit = PublicInbox::SearchIdx::quit_cb $self;
 	local $SIG{QUIT} = $quit;
 	local $SIG{INT} = $quit;
@@ -1342,7 +1344,7 @@ sub on_inbox_unlock { # called by PublicInbox::InboxIdle
 	$self->idx_init($opt);
 	sync_inbox $self, $ibx;
 	$self->{-commit_timer} //= add_timer($opt->{'commit-interval'} //
-				$PublicInbox::SearchIdx::CHECKPOINT_INTVL,
+				$PublicInbox::SearchIdx::COMMIT_INTVL,
 				\&_watch_commit, $self);
 }
 

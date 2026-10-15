@@ -253,12 +253,16 @@ Available in public-inbox 2.0.0+.
 
 =item --commit SECONDS
 
-Force commits after a given interval if the L</--batch-size> or
-L</publicinbox.indexBatchSize> threshold is not reached.  For
+Force SQLite commits after a given interval if the L</--batch-size>
+or L</publicinbox.indexBatchSize> threshold is not reached.  For
 non-WAL users, it should be under 30s to avoid the default
 L<DBD::SQLite(3pm)> busy timeout in read-only processes.
 Use a higher value if your index has no concurrent readers
 while indexing.
+
+This affected Xapian DBs in public-inbox 2.1 and earlier,
+but only affects SQLite DBs (over.sqlite3 and msgmap.sqlite3),
+nowadays.
 
 Default: 15 seconds
 

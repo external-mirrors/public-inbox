@@ -40,7 +40,9 @@ my $X = \%PublicInbox::Search::X;
 our ($DB_CREATE_OR_OPEN, $DB_OPEN);
 our $DB_NO_SYNC = 0;
 our $DB_DANGEROUS = 0;
-our $CHECKPOINT_INTVL = 15; # seconds
+# COMMIT_INTVL only affects git and SQLite as of v2.2+,
+# Xapian still relies on $BATCH_BYTES
+our $COMMIT_INTVL = 15; # seconds
 our $DEFRAG_NR = 100000; # document count
 our $SHARD_SPLIT_AT = 100000; # document count
 our $BATCH_BYTES = $ENV{XAPIAN_FLUSH_THRESHOLD} ? 0x7fffffff :
@@ -1011,11 +1013,11 @@ sub update_checkpoint ($;$) {
 	my ($self, $bytes) = @_;
 	my $nr = $self->{transact_bytes} += $bytes // 0;
 	$self->{need_checkpoint} // return; # must be defined via local
-	return ++$self->{need_checkpoint} if $nr >= $self->{batch_bytes};
+	return $self->{need_checkpoint} = 1 if $nr >= $self->{batch_bytes};
 	my $now = now;
 	my $next = $self->{next_checkpoint} //= $now +
-		($self->{-opt}->{'commit-interval'} // $CHECKPOINT_INTVL);
-	$self->{need_checkpoint} += ($now > $next ? 1 : 0);
+		($self->{-opt}->{'commit-interval'} // $COMMIT_INTVL);
+	$self->{need_checkpoint} = ($now > $next ? 1 : 0);
 }
 
 sub v1_index_both { # git->cat_async callback

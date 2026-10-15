@@ -135,7 +135,7 @@ sub add {
 	my $cmt = $im->add($mime, undef, $smsg); # sets $smsg->{ds|ts|blob}
 	$cmt = $im->get_mark($cmt);
 	$self->{last_commit}->[$self->{epoch_max}] = $cmt;
-	$self->checkpoint if do_idx $self, $mime, $smsg;
+	$self->checkpoint(0, 1) if do_idx $self, $mime, $smsg;
 	$cmt;
 }
 
@@ -520,12 +520,12 @@ sub set_last_commits ($) { # this is NOT for ExtSearchIdx
 	}
 }
 
-sub do_defrag ($) {
-	my ($self) = @_;
+sub do_defrag ($$) {
+	my ($self, $shards) = @_;
 	my ($pr, $t0) = ($self->{-opt}->{-progress}, now);
 
 	# parallel shards, but each *.{glass,honey,etc.} is synchronous
-	$_->ipc_do('defrag_xdir') for @{$self->{idx_shards} // []};
+	$_->ipc_do('defrag_xdir') for @$shards;
 
 	# TODO: parallelize SQLite defrags?
 	if (my $df_ok = defrag_file $self->{oidx}->dbh->sqlite_db_filename) {
@@ -544,10 +544,15 @@ sub do_defrag ($) {
 }
 
 # public
-sub checkpoint ($;$) {
-	my ($self, $wait) = @_;
+sub checkpoint ($;$$) {
+	my ($self, $wait, $auto) = @_;
 
 	$self->{im}->barrier if $self->{im};
+
+	undef $auto if delete $self->{force_checkpoint}; # SIGUSR1
+	# checkpointing to Xapian is most expensive and we need more frequent
+	# auto checkpoints for non-WAL SQLite
+	my $quick = $auto && $self->{transact_bytes} < $self->{batch_bytes};
 	my $shards = $self->{idx_shards};
 	if ($shards) {
 		# SQLite msgmap is second in importance (not in eidx)
@@ -556,7 +561,8 @@ sub checkpoint ($;$) {
 		# SQLite overview is third
 		$self->{oidx}->commit_lazy;
 
-		# Now deal with Xapian
+		# Now deal with Xapian (or not)
+		$shards = undef if $quick;
 
 		# start commit_txn_lazy asynchronously on all parallel shards
 		# (non-parallel waits here)
@@ -564,14 +570,13 @@ sub checkpoint ($;$) {
 
 		defined($self->{defrag_at}) and
 			($self->{oidx}->{-art_max}//0) >= $self->{defrag_at} and
-			do_defrag $self;
+			do_defrag $self, $shards;
 
 		# wait for all transactions started on parallel shards
 		if ($wait && $self->{parallel}) {
 			$_->ipc_wait_all for @$shards;
 		}
-
-		my $midx = $self->{midx}; # misc index
+		my $midx = $quick ? undef : $self->{midx}; # misc index
 		if ($midx) {
 			$midx->commit_txn;
 			$PublicInbox::Search::X{CLOEXEC_UNSET} and
@@ -588,6 +593,7 @@ sub checkpoint ($;$) {
 		}
 	}
 	delete $self->{next_checkpoint};
+	return if $quick;
 	$self->{total_bytes} += $self->{transact_bytes};
 	$self->{transact_bytes} = 0;
 }
@@ -595,7 +601,7 @@ sub checkpoint ($;$) {
 # issue a write barrier to ensure all data is visible to other processes
 # and read-only ops.  Order of data importance is: git > SQLite > Xapian
 # public
-sub barrier { checkpoint($_[0], 1) };
+sub barrier { checkpoint($_[0], 1, $_[1]) };
 
 # true if locked and active
 sub active { !!$_[0]->{im} }
@@ -722,8 +728,8 @@ sub atfork_child {
 	die "BUG: unexpected mm" if $self->{mm};
 }
 
-sub reindex_checkpoint ($) {
-	my ($self) = @_;
+sub reindex_checkpoint ($;$) {
+	my ($self, $auto) = @_;
 
 	my $t0 = now;
 	$self->git->async_wait_all;
@@ -736,7 +742,8 @@ sub reindex_checkpoint ($) {
 	$t0 = now;
 	my $txn_bytes = $self->{transact_bytes};
 	if ($self->{ibx_map} && !$self->{ckpt_unlocks}) {
-		checkpoint($self, 1); # no need to release lock on pure index
+		# no need to release lock on pure index
+		checkpoint($self, 1, $auto);
 	} else {
 		$self->done; # release lock
 	}
@@ -1156,12 +1163,12 @@ sub index_xap_step ($$$;$) {
 		my $smsg = $ibx->over->get_art($num) or next;
 		$smsg->{self} = $self;
 		$ibx->git->cat_async($smsg->{blob}, \&index_xap_only, $smsg);
-		# n.b. ignore CHECKPOINT_INTVL for Xapian-only, Xapian doesn't
-		# have timeout problems like SQLite
+		# n.b. ignore COMMIT_INTVL for Xapian-only, Xapian doesn't
+		# have read timeout problems like non-WAL SQLite
 		my $n = $self->{transact_bytes} += $smsg->{bytes};
 		if ($n >= $self->{batch_bytes}) {
 			$self->{nrec} = $num;
-			reindex_checkpoint $self;
+			reindex_checkpoint $self, 1;
 		}
 	}
 }
@@ -1206,7 +1213,8 @@ sub index_todo ($$) {
 		} elsif ($f eq 'd') {
 			$all->cat_async($oid, $unindex_oid, $req);
 		}
-		reindex_checkpoint $self if $self->{need_checkpoint};
+		$self->{need_checkpoint} &&
+			reindex_checkpoint $self, 1;
 	}
 	$all->async_wait_all;
 	$self->update_last_commit($stk);
