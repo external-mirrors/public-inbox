@@ -1005,7 +1005,8 @@ sub sync_prepare ($) {
 		my $nr = $stk ? $stk->num_records : 0;
 		$pr->("$nr\n") if $pr;
 		$nr > 10000 && !$self->{-opt}->{'split-shards'} &&
-			!$self->{-split_hinted}++ and warn <<EOM;
+			!$self->{-split_hinted}++ && $self->{-need_xapian} and
+			warn <<EOM;
 # hint: --split-shards recommended if you have many messages to index
 EOM
 		$unit->{stack} = $stk; # may be undef
