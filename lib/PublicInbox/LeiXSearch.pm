@@ -23,6 +23,7 @@ use POSIX qw(strftime);
 use autodie qw(close open pipe read seek truncate);
 use PublicInbox::Syscall qw($F_SETPIPE_SZ);
 use PublicInbox::OnDestroy;
+use List::Util qw(max);
 
 sub new {
 	my ($class) = @_;
@@ -193,7 +194,7 @@ sub query_one_mset { # for --threads and l2m w/o sort
 	my $min = $lss ? ($lss->{-cfg}->{$maxk} // 0) : 0;
 	ref($min) and return warn("$maxk=$min has multiple values\n");
 	($min =~ /[^0-9]/) and return warn("$maxk=$min not numeric\n");
-	my $first_ids;
+	my $new_max = $min;
 	do {
 		$mset = eval { sync_mset $srch, $mo };
 		return $lei->child_error(22 << 8, "E: $@") if $@; # 22 from curl
@@ -202,10 +203,11 @@ sub query_one_mset { # for --threads and l2m w/o sort
 		wait_startq($lei); # wait for keyword updates
 		my $ids = $srch->mset_to_artnums($mset, $mo);
 		my $i = 0;
+		if ($lss) {
+			my $cur_max = max(@$ids) // 0;
+			$new_max = $cur_max if $cur_max > $new_max;
+		}
 		if ($threads) {
-			# copy $ids if $lss since over->expand_thread
-			# shifts @{$ctx->{ids}}
-			$first_ids = [ @$ids ] if $lss;
 			my $ctx = { ids => $ids, min => $min };
 			my %n2item = map { $ids->[$i++] => $_ } $mset->items;
 			while ($over->expand_thread($ctx)) { # fills {xids}
@@ -223,7 +225,6 @@ sub query_one_mset { # for --threads and l2m w/o sort
 				}
 			}
 		} else {
-			$first_ids = $ids;
 			my @items = $mset->items; # parallel with @$ids
 			for my $n (@$ids) {
 				my $mitem = $items[$i++];
@@ -236,9 +237,8 @@ sub query_one_mset { # for --threads and l2m w/o sort
 		}
 	} while (_mset_more($mset, $mo));
 	_check_mset_limit($lei, $dir, $mset);
-	if ($lss && scalar(@$first_ids)) {
-		my $max = $first_ids->[0];
-		$lss->cfg_set($maxk, $max);
+	if ($lss && $new_max) {
+		$lss->cfg_set($maxk, $new_max) if $new_max > $min;
 		undef $lss;
 	}
 	undef $each_smsg; # may commit
