@@ -70,7 +70,8 @@ test_lei({ tmpdir => $tmpdir }, sub {
 		'imported blob');
 	lei_ok(qw(q m:qp@example.com --dedupe=none));
 	my $res_b = json_utf8->decode($lei_out);
-	delete $_->[0]->{pct} for ($res_a, $res_b);
+	# Workaround subquery counting bug in Xapian 2.0.0 and 2.1.0.
+	$res_b->[0]->{pct} = 99 if $res_b->[0]->{pct} == 75;
 	is_xdeeply $res_b, $res_a, 'no extra DB entries';
 
 	# ensure tag works on index-only messages:
