@@ -6,17 +6,19 @@ use v5.12;
 use Getopt::Long qw/:config gnu_getopt no_ignore_case auto_abbrev/;
 use PublicInbox::InboxWritable;
 my $usage = "usage: $0 NAME EMAIL DIR <MBOX\n";
-my $dry_run;
-my $version = 2;
-my $variant = 'mboxrd';
-my $filter = 'PublicInbox::Filter::Vger';
-my %opts = (
-	'n|dry-run' => \$dry_run,
-	'V|version=i' => \$version,
-	'F|format=s' => \$variant,
-	'filter=s' => \$filter,
-);
-GetOptions(%opts) or die $usage;
+my $opt = { verbose => 1, 'commit-interval' => 60, fsync => 0,
+	variant => 'mboxrd', filter => 'PublicInbox::Filter::Vger',
+	version => 2 };
+GetOptions($opt, qw(verbose|v+ jobs|j=i fsync|sync! dangerous cow! wal
+		indexlevel|index-level|L=s max_size|max-size=s
+		V|version=i F|format=s filter=s
+		commit-interval|commit=i defrag=i batch_size|batch-size=s
+		block-size|blocksize=s sqlite-page-size=s
+		sequential-shard|seq-shard multi-pack-index!
+		split-shards split-at=s multipass skip-docdata))
+	or die $usage;
+
+my ($variant, $version, $filter) = delete @$opt{qw(variant version filter)};
 if ($variant ne 'mboxrd' && $variant ne 'mboxo') {
 	die "Unsupported mbox variant: $variant\n";
 }
@@ -31,14 +33,12 @@ my $ibx = {
 	filter => $filter,
 };
 $ibx = PublicInbox::Inbox->new($ibx);
-unless ($dry_run) {
-	if ($version >= 2) {
-		require PublicInbox::V2Writable;
-		PublicInbox::V2Writable->new($ibx, {})->init_inbox(0);
-	} else {
-		system(qw(git init --bare -q), $inboxdir) == 0 or die;
-	}
+if ($version >= 2) {
+	require PublicInbox::V2Writable;
+	PublicInbox::V2Writable->new($ibx, $opt)->init_inbox(0);
+} else {
+	system(qw(git init --bare -q), $inboxdir) == 0 or die;
 }
-$ibx = PublicInbox::InboxWritable->new($ibx);
+$ibx = PublicInbox::InboxWritable->new($ibx, $opt);
 binmode STDIN;
 $ibx->import_mbox(\*STDIN, $variant);
