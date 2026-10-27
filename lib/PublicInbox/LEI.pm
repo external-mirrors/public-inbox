@@ -488,14 +488,14 @@ my @WQ_KEYS = qw(lxs l2m ikw pmd wq1 lne v2w); # internal workers
 sub _drop_wq {
 	my ($self) = @_;
 	for my $wq (grep(defined, delete(@$self{@WQ_KEYS}))) {
-		$wq->wq_kill(-POSIX::SIGTERM());
+		$wq->wq_kill(-POSIX::SIGTERM);
 		$wq->DESTROY;
 	}
 }
 
 sub send_gently ($$) { eval { send_eor $_[0], $_[1] } }
 
-# pronounced "exit": x_it(1 << 8) => exit(1); x_it(13) => SIGPIPE
+# pronounced "exit": x_it(1 << 8) => exit(1); x_it(POSIX::SIGPIPE)
 sub x_it ($$) {
 	my ($self, $code) = @_;
 	# make sure client sees stdout before exit
@@ -539,7 +539,7 @@ sub fail_handler ($;$$) {
 }
 
 sub sigpipe_handler { # handles SIGPIPE from @WQ_KEYS workers
-	fail_handler($_[0], 13, delete $_[0]->{1});
+	fail_handler($_[0], POSIX::SIGPIPE, delete $_[0]->{1});
 }
 
 sub fail ($;@) {
@@ -584,10 +584,10 @@ sub note_sigpipe { # triggers sigpipe_handler
 	my ($self, $fd) = @_;
 	delete($self->{$fd})->close; # explicit close silences Perl warning
 	$self->{pkt_op_p}->pkt_do('sigpipe_handler') if $self->{pkt_op_p};
-	x_it($self, 13);
+	x_it($self, POSIX::SIGPIPE);
 }
 
-my $term_handler = sub { exit(128 + 15) };
+my $term_handler = sub { exit(128 + POSIX::SIGTERM) };
 
 sub _lei_atfork_child {
 	my ($self, $persist) = @_;

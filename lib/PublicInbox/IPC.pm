@@ -214,8 +214,9 @@ sub ipc_worker_reap { # awaitpid callback
 	return $cb->($pid, $self, @args) if $cb;
 	return if !$?;
 	my $s = $? & 127;
-	# TERM(15) is our default exit signal, PIPE(13) is likely w/ pager
-	warn "$self->{-wq_ident} PID:$pid died \$?=$?\n" if $s != 15 && $s != 13
+	# TERM is our default exit signal, PIPE is likely w/ pager
+	warn "$self->{-wq_ident} PID:$pid died \$?=$?\n" if
+		$s != POSIX::SIGTERM && $s != POSIX::SIGPIPE;
 }
 
 # for base class, override in sub classes

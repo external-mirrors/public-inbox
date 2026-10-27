@@ -19,7 +19,7 @@ use PublicInbox::Eml;
 use PublicInbox::LEI;
 use Fcntl qw(SEEK_SET F_SETFL O_APPEND O_RDWR);
 use PublicInbox::ContentHash qw(git_sha);
-use POSIX qw(strftime);
+use POSIX qw(strftime SIGTERM SIGPIPE);
 use autodie qw(close open pipe read seek truncate);
 use PublicInbox::Syscall qw($F_SETPIPE_SZ);
 use PublicInbox::OnDestroy;
@@ -419,7 +419,7 @@ sub xsearch_done_wait { # awaitpid cb
 	my ($pid, $wq, $lei) = @_;
 	return if !$?;
 	my $s = $? & 127;
-	return $lei->child_error($?) if $s == 13 || $s == 15;
+	return $lei->child_error($?) if $s == SIGPIPE || $s == SIGTERM;
 	$lei->child_error($?, 'non-fatal error from '.ref($wq)." \$?=$?");
 }
 
@@ -463,7 +463,7 @@ sub post_augment_done { # via on_destroy in top-level lei-daemon
 	my $err = delete $lei->{post_augment_err};
 	if ($err) {
 		if (my $lxs = delete $lei->{lxs}) {
-			$lxs->wq_kill(-POSIX::SIGTERM());
+			$lxs->wq_kill(-SIGTERM);
 			$lxs->wq_close;
 		}
 		$lei->fail("$err");
