@@ -80,18 +80,29 @@ Supports the same wildcards as L</--include>
 
 This is a new option in public-inbox 2.0+
 
-=item --inbox-config=always|v2|v1|never
+=item --inbox-config=always|v2|v1|never|origins|-origins
 
-Whether or not to retrieve the C<$INBOX/_/text/config/raw> HTTP(S)
-endpoint when cloning.
+Whether or not to write inbox.config.example when cloning.
 
-Since we can't deduce v1 inboxes from code repositories, setting this
-to C<v2> or C<never> can allow faster clones of code repositories if
-no v1 inboxes are present.
+C<always>, C<v2>, C<v1> will retrieve the C<$INBOX/_/text/config/raw>
+HTTP(S) endpoint when cloning.
+
+Use C<never> when cloning code repos.
+
+C<origins> and C<-origins> allow reading the output of
+C<git show refs/meta/origins:i>.  C<origins> propagates the exit code
+of C<git show> on failure while C<-origins> only emits a warning.
+Both options continue to other inboxes on C<git show> failure.
+
+C<-origins> and C<origins> are fastest if the source inbox(es) support it.
+Since we can't deduce v1 inboxes from code repositories, C<v2> or
+C<never> can allow faster clones of code repositories if no v1 inboxes
+are present.
 
 Default: C<always>
 
 This is a new option in public-inbox 2.0+
+C<origins> and C<-origins> are supported in public-inbox 2.2+.
 
 =item --inbox-version=NUM
 

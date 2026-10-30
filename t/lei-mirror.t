@@ -3,6 +3,8 @@
 # License: AGPL-3.0+ <https://www.gnu.org/licenses/agpl-3.0.txt>
 use v5.12; use PublicInbox::TestCommon;
 use PublicInbox::Inbox;
+use PublicInbox::IO qw(write_file);
+use File::Spec ();
 require_mods(qw(-httpd lei DBD::SQLite));
 require_cmd('curl');
 require_git_http_backend;
@@ -14,7 +16,87 @@ my $http = 'http://'.tcp_host_port($sock);
 my ($ro_home, $cfg_path) = setup_public_inboxes;
 my $cmd = [ qw(-httpd -W0 ./t/lei-mirror.psgi),
 	"--stdout=$tmpdir/out", "--stderr=$tmpdir/err" ];
-my $td = start_script($cmd, { PI_CONFIG => $cfg_path }, { 3 => $sock });
+my $origins_v2 = <<'EOM';
+[publicinbox]
+infourl=https://example.com/v2o/
+address=v2o@example.com
+listid=v2o.example.com
+newsgroup=com.example.v2o
+EOM
+my $origins_v1 = <<'EOM';
+[publicinbox]
+infourl=https://example.com/v1o/
+address=v1o@example.com
+listid=v1o.example.com
+newsgroup=com.example.v1o
+EOM
+my $oref = { ref => 'refs/meta/origins' };
+my $eml = PublicInbox::Eml->new(<<'EOF');
+From: a@example.com
+To: b@example.com
+Subject: boo
+Message-ID: <a@example.com>
+
+placeholder
+EOF
+my $v2o = create_inbox 'v2', indexlevel => 'basic', version => 2, sub {
+	my ($v2w, $ibx) = @_;
+	$v2w->add($eml) or xbail 'add';
+	$v2w->{im}->set_blob('i', $origins_v2, $oref) or xbail 'set_blob';
+	$v2w->done;
+};
+my $v1o = create_inbox 'v1', indexlevel => 'basic', version => 1, sub {
+	my ($im, $ibx) = @_;
+	$im->add($eml) or xbail 'add';
+	$im->set_blob('i', $origins_v1, $oref) or xbail 'set_blob';
+	$im->done;
+};
+$cfg_path = File::Spec->rel2abs($cfg_path);
+write_file '>', my $cfg = "$tmpdir/cfg", <<EOM;
+[include]
+	path = $cfg_path
+[publicinbox "v2o"]
+	inboxdir = $v2o->{inboxdir}
+	address = v2o\@example.com
+[publicinbox "v1o"]
+	inboxdir = $v1o->{inboxdir}
+	address = v1o\@example.com
+EOM
+my $td = start_script($cmd, { PI_CONFIG => $cfg }, { 3 => $sock });
+{
+	for my $V (1, 2) {
+		my $opt = { 2 => \(my $err = '')};
+		my $dst = "$tmpdir/v${V}o-clone";
+		ok run_script([qw(-clone -v), "$http/v${V}o",
+				qw(--inbox-config=origins), $dst],
+				undef, $opt),
+			"v${V} origins";
+		like PublicInbox::IO::try_cat("$dst/inbox.config.example"),
+			qr/^newsgroup=com\.example\.v${V}o\n/ms,
+			"inbox.config.example created from v${V}o origins";
+		unlike $err, qr!/_/text/config/raw!s,
+			"no attempt to read v${V}o/_/text/config/raw URL";
+
+		$err = '';
+		$dst = "$tmpdir/v${V}o-missing";
+		ok !run_script([qw(-clone -v), "$http/t$V",
+				qw(--inbox-config=origins), $dst],
+				undef, $opt),
+			"t$V missing origins";
+		like $err, qr!W: .*?\brefs/meta/origins\b!s,
+			"bad origins noted for t$V";
+
+		# `-' prefix means ignore error if missing
+		$err = '';
+		$dst = "$tmpdir/v${V}o-missing-ok";
+		ok run_script([qw(-clone -v), "$http/t$V",
+				qw(--inbox-config=-origins), $dst],
+				undef, $opt),
+			"t$V missing origins ok";
+		like $err, qr!W: .*?\brefs/meta/origins\b!s,
+			"bad origins noted for t$V";
+	}
+}
 my %created;
 test_lei({ tmpdir => $tmpdir }, sub {
 	my $home = $ENV{HOME};

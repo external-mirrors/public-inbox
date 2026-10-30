@@ -591,6 +591,10 @@ sub clone_v1 {
 		}
 	}
 	my $fini = on_destroy \&v1_done, $self;
+	if (!$self->{-is_epoch} && $lei->{opt}->{'inbox-config'} =~
+					/\A-?origins\b/) {
+		$fini = on_destroy(\&try_origins, $self, [ $dst ], $fini);
+	}
 	if (my $fgrp = forkgroup_prep($self, $uri)) {
 		$fgrp->{-fini} = $fini;
 		if ($resume) {
@@ -864,6 +868,53 @@ sub v2_done { # called via OnDestroy
 	index_cloned_inbox($self, 2);
 }
 
+sub ck_origins {
+	my ($self, $git_dir, $origins, $opt, $fini) = @_;
+	if ($? == 0) {
+		delete $self->{-origin_err};
+		seek $opt->{1}, 0, SEEK_SET;
+		my $buf = PublicInbox::IO::read_all $opt->{1};
+		my $dst = $self->{cur_dst} // $self->{dst};
+		my ($name) = ($dst =~ m!/([^/\n]+)/*\z!);
+		$name //= 'unnamed';
+		$name =~ s!"!\\"!gs;
+		$buf =~ s/\[publicinbox\]/[publicinbox "$name"]/s or
+			warn <<EOM;
+W: no [publicinbox] section in `refs/meta/origins:i' in $git_dir
+EOM
+		$self->{'txt._/text/config/raw'} = $buf;
+		return; # done
+	}
+	seek $opt->{2}, 0, SEEK_SET;
+	my $err = PublicInbox::IO::read_all($opt->{2});
+	$err =~ s/^fatal: /W: /smg; # not fatal for us
+	$err =~ s/\n/ (in $git_dir)\n/sg;
+	push @{$self->{-origin_err}}, $err;
+	if (@$origins) {
+		try_origins($self, $origins, $fini) # keep trying...
+	} elsif ($self->{lei}->{opt}->{'inbox-config'} =~ /\A-origins\b/) {
+		$self->{lei}->err(@{delete $self->{-origin_err}});
+	} else {
+		$self->{lei}->child_error($?, @{delete $self->{-origin_err}})
+	}
+	$? = 0; # don't influence lei exit
+}
+
+# grokmirror-generated origins ref
+sub try_origins {
+	my ($self, $origins, $fini) = @_;
+	my $d = pop @$origins // return; # newest epoch first
+	my $opt;
+	open $opt->{1}, '+>', undef;
+	open $opt->{2}, '+>', undef;
+	my $cmd = [ git_exe, "--git-dir=$d", 'show', 'refs/meta/origins:i' ];
+	do_reap($self);
+	$self->{lei}->qerr("# @$cmd");
+	return if $self->{dry_run};
+	$LIVE->{spawn($cmd, undef, $opt)} =
+			[ \&ck_origins, $self, $d, $origins, $opt, $fini ];
+}
+
 sub clone_v2_prep ($$;$) {
 	my ($self, $v2_epochs, $m) = @_; # $m => manifest.js.gz hashref
 	my $lei = $self->{lei};
@@ -875,7 +926,11 @@ sub clone_v2_prep ($$;$) {
 	my $task = $m ? bless { %$self }, __PACKAGE__ : $self;
 	my (@skip, $desc);
 	my $fini = on_destroy \&v2_done, $task;
-	for my $nr (sort { $a <=> $b } keys %$v2_epochs) {
+	my $origins = $lei->{opt}->{'inbox-config'} =~ /\A-?origins\b/ ?
+			[] : undef;
+	$fini = on_destroy(\&try_origins, $task, $origins, $fini) if $origins;
+	my @epoch_nr = sort { $a <=> $b } keys %$v2_epochs;
+	for my $nr (@epoch_nr) {
 		my ($uri, $key) = @{$v2_epochs->{$nr}};
 		my $src = $uri->as_string;
 		my $edst = $dst;
@@ -884,6 +939,7 @@ failed to extract epoch number from $src
 
 		$1 + 0 == $nr or die "BUG: <$uri> miskeyed $1 != $nr";
 		$edst .= "/git/$nr.git";
+		push @$origins, $edst if $origins;
 		my $ent;
 		if ($m) {
 			$ent = $m->{$key} //
@@ -906,6 +962,13 @@ failed to extract epoch number from $src
 			init_placeholder($src, $edst, $ent);
 			push @{$task->{-read_only}}, $edst;
 			push @skip, $key;
+		}
+	}
+	# not all epochs may be in current manifest, so fill in gaps if any:
+	if ($origins && @$origins) {
+		for my $nu (reverse(0..($epoch_nr[0] - 1))) {
+			my $odst = "$dst/git/$nu.git";
+			unshift(@$origins, $odst) if -d $odst;
 		}
 	}
 	# filter out the epochs we skipped
@@ -1267,8 +1330,8 @@ sub do_mirror { # via wq_io_do or public-inbox-clone
 	}
 	eval {
 		my $ic = $lei->{opt}->{'inbox-config'} //= 'always';
-		$ic =~ /\A(?:v1|v2|always|never)\z/s or die <<"";
---inbox-config must be one of `always', `v2', `v1', or `never'
+		$ic =~ /\A(?:v1|v2|always|never|-?origins)\z/s or die <<"";
+--inbox-config must be one of `-origins', `always', `v2', `v1', or `never'
 
 		# we support these switches with '' (empty string).
 		# defaults match example conf distributed with grokmirror
