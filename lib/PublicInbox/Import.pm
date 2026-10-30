@@ -388,6 +388,29 @@ sub clean_tree_v2 ($$$) {
 	%$tree = ($keep => 1);
 }
 
+# XXX unstable API
+sub set_blob {
+	my ($self, $path, $data, $opt) = @_;
+	my $io = $self->{io} // gfi_start($self);
+	my $blob = $self->{mark}++;
+	my $n = length($data);
+	$self->{bytes_added} += $n;
+	my $now;
+	print $io "blob\nmark :$blob\ndata $n\n", $data, "\n" or wfail;
+	my $commit = $self->{mark}++;
+	my $m = $opt->{message} // '';
+	print $io 'commit ', ($opt->{ref} // $self->{ref}),
+		"\nmark :", $commit,
+		"\nauthor ", $opt->{ai} // $self->{ident}, ' ',
+			$opt->{at} // ($now //= now_raw),
+		"\ncommitter ", $opt->{ci} // $self->{ident}, ' ',
+			$opt->{ct} // ($now //= now_raw),
+		"\ndata ", length($m) + 1, "\n", $m, "\n\n" or wfail;
+	print $io "M 100644 :$blob $path\n\n" or wfail;
+	$self->{nchg}++;
+	{ blob => $blob, commit => $commit };
+}
+
 # returns undef on duplicate
 # returns the :MARK of the most recent commit
 sub add {

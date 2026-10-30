@@ -122,4 +122,18 @@ $git->qx(qw(fsck --no-progress --strict));
 is($?, 0, 'fsck reported no errors');
 $main::badchars = undef;
 
+# lore.kernel.org sets this for grokmirror
+my $info = <<'EOM';
+[publicinbox]
+infourl=https://example.com/
+address=test@example.org
+listid=com.example.test
+newsgroup=com.example.test
+EOM
+my $ret = $im->set_blob('i', $info, { ref => 'refs/meta/origins' });
+is ref($ret), 'HASH', 'set_blob returns hashref';
+$im->done;
+$bref = $git->cat_file('refs/meta/origins:i');
+is $$bref, $info, 'set refs/meta/origins:i';
+
 done_testing();
