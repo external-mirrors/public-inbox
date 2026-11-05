@@ -628,19 +628,19 @@ sub _lei_atfork_child {
 	$current_lei = $persist ? undef : $self; # for SIG{__WARN__}
 }
 
-sub _delete_pkt_op { # OnDestroy callback to prevent leaks on die
+my $delete_pkt_op = sub { # OnDestroy callback to prevent leaks on die
 	my ($self) = @_;
 	if (my $op = delete $self->{pkt_op_c}) { # in case of die
 		$op->close; # PublicInbox::PktOp::close
 	}
 	my $pkt_op_p = delete($self->{pkt_op_p}) or return;
 	close $pkt_op_p->{op_p};
-}
+};
 
 sub pkt_op_pair {
 	my ($self) = @_;
 	require PublicInbox::PktOp;
-	my $end = on_destroy \&_delete_pkt_op, $self;
+	my $end = on_destroy $delete_pkt_op, $self;
 	@$self{qw(pkt_op_c pkt_op_p)} = PublicInbox::PktOp->pair;
 	$end;
 }
@@ -1278,7 +1278,7 @@ sub note_event ($@) { # runs lei_note_event for a given config file
 	carp "E: note-event $cfg_f: $@\n" if $@;
 }
 
-sub dir_idle_cb { # PublicInbox::DirIdle callback
+my $dir_idle_cb = sub { # PublicInbox::DirIdle callback
 	my ($ev, $sock_path) = @_; # $ev: Linux::Inotify2::Event or duck type
 	my $fn = $ev->fullname;
 	return if $fn eq ($$sock_path // ''); # just woke up for post_loop_do
@@ -1311,9 +1311,9 @@ sub dir_idle_cb { # PublicInbox::DirIdle callback
 		delete @$MDIR2CFGPATH{"maildir:$fn", "mh:$fn"};
 		delete $PATH2CFG{$fn};
 	}
-}
+};
 
-sub can_stay_alive { # PublicInbox::DS::post_loop_do cb
+my $can_stay_alive = sub { # PublicInbox::DS::post_loop_do cb
 	my ($sock_path, $dev_ino_expect) = @_;
 	if (my @st = defined($$sock_path) ? stat($$sock_path) : ()) {
 		if ($dev_ino_expect ne pack('JJ', $st[0], $st[1])) {
@@ -1340,7 +1340,7 @@ sub can_stay_alive { # PublicInbox::DS::post_loop_do cb
 	};
 	# returns true: continue, false: stop
 	$n + scalar(keys(%PublicInbox::DS::AWAIT_PIDS));
-}
+};
 
 sub clear_tmp_xh { # awaitpid cb, called in lei-daemon
 	my ($pid) = @_;
@@ -1432,9 +1432,9 @@ Inline::C missing/unconfigured (narg=$narg);
 	$sig->{$_} = $quit for qw(QUIT INT TERM);
 	$sig->{$_} = \&PublicInbox::Config::noop for qw(HUP USR1 USR2);
 	require PublicInbox::DirIdle;
-	local $dir_idle = PublicInbox::DirIdle->new(\&dir_idle_cb, \$sock_path);
+	local $dir_idle = PublicInbox::DirIdle->new($dir_idle_cb, \$sock_path);
 	$dir_idle->add_watches([$sock_dir]);
-	local @PublicInbox::DS::post_loop_do = (\&can_stay_alive,
+	local @PublicInbox::DS::post_loop_do = ($can_stay_alive,
 						\$sock_path, $dev_ino_expect);
 	# STDIN was redirected to /dev/null above, closing STDERR and
 	# STDOUT will cause the calling `lei' client process to finish
@@ -1636,12 +1636,12 @@ sub request_umask { # assumes client is trusted and fast
 	$u eq 'u' or warn "E: recv $v has no umask";
 }
 
-sub _stdin_cb { # PublicInbox::InputStream::consume callback for --stdin
+my $stdin_cb = sub { # PublicInbox::InputStream::consume callback for --stdin
 	my (undef, $lei, $cb) = @_; # $_[-1] = $rbuf
 	$_[1] // return $lei->fail("error reading stdin: $!");
 	$lei->{stdin_buf} .= $_[-1];
 	do_env($lei, $cb) if $_[-1] eq '';
-}
+};
 
 sub slurp_stdin {
 	my ($lei, $cb) = @_;
@@ -1653,7 +1653,7 @@ sub slurp_stdin {
 		say { $lei->{2} } '# enter query, Ctrl-D when done';
 		send_exec_cmd($lei, [ $lei->{0}, $wr ], ['cat'], {});
 	}
-	PublicInbox::InputStream::consume($in, \&_stdin_cb, $lei, $cb);
+	PublicInbox::InputStream::consume($in, $stdin_cb, $lei, $cb);
 }
 
 1;
