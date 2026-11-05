@@ -1300,7 +1300,7 @@ sub dir_idle_cb { # PublicInbox::DirIdle callback
 			note_event($cfg_f, $loc, '.mh_sequences')
 		}
 	} # else we don't care
-	if ($ev->can('cancel') && ($ev->IN_IGNORE || $ev->IN_UNMOUNT)) {
+	if ($ev->can('cancel') && ($ev->IN_IGNORED || $ev->IN_UNMOUNT)) {
 		$ev->cancel;
 	}
 	if ($fn =~ m!\A(.+)/(?:new|cur)\z! && !-e $fn) {
