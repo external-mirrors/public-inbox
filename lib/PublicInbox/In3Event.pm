@@ -15,10 +15,12 @@ sub fullname {
 	length($name) ? "$wname/$name" : $wname;
 }
 
-my $buf = '';
-while (my ($sym, $mask) = each %PublicInbox::Inotify3::events) {
-	$buf .= "sub $sym { \$_[0]->[0] & $mask }\n";
+BEGIN {
+	my $buf = '';
+	while (my ($sym, $mask) = each %PublicInbox::Inotify3::events) {
+		$buf .= "sub $sym { \$_[0]->[0] & $mask }\n";
+	}
+	eval $buf;
 }
-eval $buf;
 
 1;
