@@ -5,10 +5,10 @@
 # only uses {lock_path} and {lockfh} fields
 package PublicInbox::Lock;
 use v5.12;
-use Fcntl qw(LOCK_UN LOCK_EX O_RDWR O_CREAT LOCK_SH);
-use Carp qw(carp confess);
+use Fcntl qw(LOCK_UN LOCK_EX O_RDWR O_CREAT O_RDONLY LOCK_SH);
+use Carp qw(carp confess croak);
 use PublicInbox::OnDestroy;
-use Errno qw(EINTR ENOENT);
+use Errno qw(EINTR ENOENT EROFS);
 use autodie qw(close sysopen syswrite);
 
 sub xflock ($$) {
@@ -25,7 +25,13 @@ sub lock_acquire {
 	my $fn = $self->{lock_path};
 	confess 'E: already locked '.($fn // '(undef)') if $self->{lockfh};
 	$fn // return;
-	sysopen(my $fh, $fn, O_RDWR|O_CREAT);
+	my $fh;
+
+	# support read-only FS, but ->lock_release($wake) won't work
+	if (!CORE::sysopen $fh, $fn, O_RDWR|O_CREAT) {
+		$! == EROFS ? sysopen $fh, $fn, O_RDONLY
+			: croak "sysopen($fn): $!";
+	}
 	xflock($fh, LOCK_EX) or confess "LOCK_EX $fn: $!";
 	$self->{lockfh} = $fh;
 }

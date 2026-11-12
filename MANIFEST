@@ -569,6 +569,7 @@ t/lei_to_mail.t
 t/lei_xsearch.t
 t/lg2_cfg.t
 t/linkify.t
+t/lock.t
 t/main-bin/spamc
 t/mbox_lock.t
 t/mbox_reader.t
