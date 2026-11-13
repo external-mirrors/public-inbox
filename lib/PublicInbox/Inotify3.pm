@@ -87,7 +87,7 @@ sub read {
 			$size = 16 + $len; # 16: sizeof(struct inotify_event)
 			substr($rbuf, 0, 16, '');
 			$name = $len ? unpack('Z*', substr($rbuf, 0, $len, ''))
-					: undef;
+					: '';
 			$r -= $size;
 			next if $self->{ignore}->{$wd};
 			my $ev = bless [$mask, $name], 'PublicInbox::In3Event';

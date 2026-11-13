@@ -3,6 +3,7 @@
 
 # duck-type compatible with Linux::Inotify2::Watch for pure Perl
 # PublicInbox::Inotify3 for our needs, only
+# bless [ $wd, $mask, $name, $in3 ], 'PublicInbox::In3Watch';
 package PublicInbox::In3Watch;
 use v5.12;
 

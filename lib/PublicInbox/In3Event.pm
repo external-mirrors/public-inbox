@@ -11,7 +11,7 @@ sub mask { $_[0]->[0] }
 sub name { $_[0]->[1] }
 
 sub fullname {
-	my ($name, $wname) = ($_[0]->[1], $_[0]->[2]->name);
+	my ($name, $wname) = ($_[0]->[1], ($_[0]->[2] // return undef)->name);
 	length($name) ? "$wname/$name" : $wname;
 }
 
