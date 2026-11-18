@@ -91,64 +91,23 @@ void add_alternate(SV *self, const char *objects_path)
 
 #define CAPA(v) (sizeof(v) / sizeof((v)[0]))
 
-/*
- * returns true on success, false on failure
- * this requires an unabbreviated git OID
- */
-int cat_oid(SV *self, int fd, SV *oidsv)
+static int writev_data(int fd, const size_t vec_capa, struct iovec *vec)
 {
-	/*
-	 * adjust when libgit2 gets SHA-256 support, we return the
-	 * same header as git-cat-file --batch "$OID $TYPE $SIZE\n"
-	 */
-	char hdr[MY_OID_MAX_HEXSIZE + sizeof(" commit 18446744073709551615")];
-	struct iovec vec[3];
-	size_t nvec = CAPA(vec);
-	git_oid oid;
-	git_odb_object *object = NULL;
-	int rc, err = 0;
-	STRLEN oidlen;
-	size_t full_oidlen;
-	char *oidptr = SvPV(oidsv, oidlen);
+	int err = 0;
+	size_t nvec = vec_capa; // CAPA(vec), always 3
 
 	/* same trailer as git-cat-file --batch */
 	vec[2].iov_len = 1;
 	vec[2].iov_base = "\n";
 
-	rc = my_oid_fromstrn(&oid, &full_oidlen, oidptr, oidlen);
-	if (rc == GIT_OK)
-		rc = git_odb_read(&object, odb_ptr(self), &oid);
-	if (rc == GIT_OK) {
-		vec[0].iov_base = hdr;
-		vec[1].iov_base = (void *)git_odb_object_data(object);
-		vec[1].iov_len = git_odb_object_size(object);
-		rc = git_oid_fmt(hdr, git_odb_object_id(object));
-	}
-	if (rc == GIT_OK) {
-		size_t remain = sizeof(hdr) - full_oidlen;
-		int n = snprintf(hdr + full_oidlen, remain,
-					" %s %zu\n",
-					git_object_type2string(
-						git_odb_object_type(object)),
-					vec[1].iov_len);
-		if (n > 0 && n < remain) {
-			vec[0].iov_len = full_oidlen + (size_t)n;
-		} else {
-			err = errno;
-			git_odb_object_free(object);
-			croak("snprintf error: %s (%d)", strerror(err), n);
-		}
-	} else { /* caller retries */
-		nvec = 0;
-	}
-	while (nvec && !err) {
-		ssize_t w = writev(fd, vec + CAPA(vec) - nvec, nvec);
+	do {
+		ssize_t w = writev(fd, vec + vec_capa - nvec, nvec);
 
 		if (w > 0) {
 			size_t done = 0;
 			size_t i;
 
-			for (i = CAPA(vec) - nvec; i < CAPA(vec); i++) {
+			for (i = vec_capa - nvec; i < vec_capa; i++) {
 				if (w >= vec[i].iov_len) {
 					/* fully written vec */
 					w -= vec[i].iov_len;
@@ -178,7 +137,76 @@ int cat_oid(SV *self, int fd, SV *oidsv)
 		} else { /* w == 0 */
 			err = ENOSPC;
 		}
+	} while (nvec && !err);
+
+	return err;
+}
+
+void writev_wait(int fd, SV *hdr, SV *data)
+{
+	struct iovec vec[3];
+	STRLEN len;
+	int err;
+
+	if (!SvOK(hdr) || !SvOK(data))
+		croak("BUG bad hdr or data");
+	vec[0].iov_base = SvPV(hdr, len);
+	vec[0].iov_len = len;
+	vec[1].iov_base = SvPV(data, len);
+	vec[1].iov_len = len;
+	err = writev_data(fd, CAPA(vec), vec);
+	if (err)
+		croak("writev error: %s", strerror(err));
+}
+
+/*
+ * returns true on success, false on failure
+ * this requires an unabbreviated git OID
+ */
+int cat_oid(SV *self, int fd, SV *oidsv)
+{
+	/*
+	 * adjust when libgit2 gets SHA-256 support, we return the
+	 * same header as git-cat-file --batch "$OID $TYPE $SIZE\n"
+	 */
+	char hdr[MY_OID_MAX_HEXSIZE + sizeof(" commit 18446744073709551615")];
+	struct iovec vec[3];
+	size_t nvec = CAPA(vec);
+	git_oid oid;
+	git_odb_object *object = NULL;
+	int rc, err = 0;
+	STRLEN oidlen;
+	size_t full_oidlen;
+	char *oidptr = SvPV(oidsv, oidlen);
+
+	rc = my_oid_fromstrn(&oid, &full_oidlen, oidptr, oidlen);
+	if (rc == GIT_OK)
+		rc = git_odb_read(&object, odb_ptr(self), &oid);
+	if (rc == GIT_OK) {
+		vec[0].iov_base = hdr;
+		vec[1].iov_base = (void *)git_odb_object_data(object);
+		vec[1].iov_len = git_odb_object_size(object);
+		rc = git_oid_fmt(hdr, git_odb_object_id(object));
 	}
+	if (rc == GIT_OK) {
+		size_t remain = sizeof(hdr) - full_oidlen;
+		int n = snprintf(hdr + full_oidlen, remain,
+					" %s %zu\n",
+					git_object_type2string(
+						git_odb_object_type(object)),
+					vec[1].iov_len);
+		if (n > 0 && n < remain) {
+			vec[0].iov_len = full_oidlen + (size_t)n;
+		} else {
+			err = errno;
+			git_odb_object_free(object);
+			croak("snprintf error: %s (%d)", strerror(err), n);
+		}
+	} else { /* caller retries */
+		nvec = 0;
+	}
+	if (!err && nvec)
+		err = writev_data(fd, nvec, vec);
 	if (object)
 		git_odb_object_free(object);
 	if (err)

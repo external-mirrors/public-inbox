@@ -97,6 +97,7 @@ EOM
 sub add_alt ($$) {
 	my ($self, $git_dir) = @_;
 	my $objdir = PublicInbox::Git->new($git_dir)->git_path('objects');
+	my @ret;
 
 	# libgit2 (tested 0.27.7+dfsg.1-0.2 and 0.28.3+dfsg.1-1~bpo10+1
 	# in Debian) doesn't handle relative epochs properly when nested
@@ -108,10 +109,12 @@ sub add_alt ($$) {
 	#
 	# See https://bugs.debian.org/975607
 	if (my $s = PublicInbox::IO::try_cat("$objdir/info/alternates")) {
-		$self->add_alternate($_) for ($s =~ m!^(/[^\n]+)\n!gms);
+		@ret = ($s =~ m!^(/[^\n]+)\n!gms);
+		$self->add_alternate($_) for @ret;
 	}
 	$self->add_alternate($objdir);
-	1;
+	push @ret, $objdir;
+	\@ret;
 }
 
 1;

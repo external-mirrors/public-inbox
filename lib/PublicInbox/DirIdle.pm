@@ -62,9 +62,12 @@ sub add_watches {
 
 sub rm_watches {
 	my ($self, $dirs) = @_;
-	my $inot = $self->{inot};
-	if (my $cb = $inot->can('rm_watch')) { # TODO for fake watchers
-		$cb->($inot, $_) for @$dirs;
+	if (my $cb = $self->{inot}->can('rm_watch')) { # TODO for fake watchers
+		if (!ref($dirs)) {
+			$cb->($self->{inot}, $dirs);
+		} else {
+			$cb->($self->{inot}, $_) for @$dirs;
+		}
 	}
 }
 
