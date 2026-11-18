@@ -16,8 +16,8 @@ use PublicInbox::Syscall qw($F_SETPIPE_SZ);
 use PublicInbox::Import;
 my ($tmpdir, $for_destroy) = tmpdir();
 
-my $gcf2 = PublicInbox::Lg2::new();
-is(ref($gcf2), 'PublicInbox::Lg2', '::new works');
+my $lg2 = PublicInbox::Lg2::new();
+is(ref($lg2), 'PublicInbox::Lg2', '::new works');
 my $COPYING = 'dba13ed2ddf783ee8118c6a581dbf75305f816a3';
 open my $agpl, '<', 'COPYING' or BAIL_OUT "AGPL-3 missing: $!";
 $agpl = do { local $/; <$agpl> };
@@ -28,13 +28,13 @@ my $rdr = {};
 open $rdr->{0}, '<', $fi_data or BAIL_OUT $!;
 xsys([qw(git fast-import --quiet)], { GIT_DIR => $tmpdir }, $rdr);
 is($?, 0, 'fast-import succeeded');
-$gcf2->add_alternate("$tmpdir/objects");
+$lg2->add_alternate("$tmpdir/objects");
 
 {
 	my ($r, $w);
 	pipe($r, $w) or BAIL_OUT $!;
 	my $tree = 'fdbc43725f21f485051c17463b50185f4c3cf88c';
-	$gcf2->cat_oid(fileno($w), $tree);
+	$lg2->cat_oid(fileno($w), $tree);
 	close $w;
 	is("$tree tree 30\n", <$r>, 'tree header ok');
 	$r = do { local $/; <$r> };
@@ -54,10 +54,10 @@ if ($objdir && -d $objdir) {
 	print $alt $objdir, "\n" or BAIL_OUT $!;
 	close $alt or BAIL_OUT $!;
 
-	# calling gcf2->add_alternate on an already-added path won't
+	# calling lg2->add_alternate on an already-added path won't
 	# cause alternates to be reloaded, so we do
-	# $gcf2->add_alternate($objdir) later on instead of
-	# $gcf2->add_alternate("$tmpdir/objects");
+	# $lg2->add_alternate($objdir) later on instead of
+	# $lg2->add_alternate("$tmpdir/objects");
 	# $objdir = "$tmpdir/objects";
 } else {
 	$objdir = undef
@@ -69,24 +69,24 @@ diag "checking for leaks... (TEST_LEAK_NR=$nr TEST_LEAK_CAT=$cat)" if $nr;
 
 SKIP: {
 	skip 'not in git worktree', 21 unless defined($objdir);
-	$gcf2->add_alternate($objdir);
-	eval { $gcf2->add_alternate($objdir) };
+	$lg2->add_alternate($objdir);
+	eval { $lg2->add_alternate($objdir) };
 	ok(!$@, 'no error adding alternate redundantly');
 	if ($nr) {
 		diag "adding alternate $nr times redundantly";
-		$gcf2->add_alternate($objdir) for (1..$nr);
+		$lg2->add_alternate($objdir) for (1..$nr);
 		diag 'done adding redundant alternates';
 	}
 
 	open my $fh, '+>', undef or BAIL_OUT "open: $!";
 	$fh->autoflush(1);
 
-	ok(!$gcf2->cat_oid(fileno($fh), 'invalid'), 'invalid fails');
+	ok(!$lg2->cat_oid(fileno($fh), 'invalid'), 'invalid fails');
 	seek $fh, 0, SEEK_SET;
 	is(do { local $/; <$fh> }, '', 'nothing written');
 
 	open $fh, '+>', undef or BAIL_OUT "open: $!";
-	ok(!$gcf2->cat_oid(fileno($fh), '0'x40), 'z40 fails');
+	ok(!$lg2->cat_oid(fileno($fh), '0'x40), 'z40 fails');
 	seek $fh, 0, SEEK_SET;
 	is(do { local $/; <$fh> }, '', 'nothing written for z40');
 
@@ -99,13 +99,13 @@ SKIP: {
 		is(chop($buf), "\n", 'got trailing \\n');
 		is($buf, $agpl, "AGPL matches ($desc)");
 	};
-	ok($gcf2->cat_oid(fileno($fh), $COPYING), 'cat_oid normal');
+	ok($lg2->cat_oid(fileno($fh), $COPYING), 'cat_oid normal');
 	$ck_copying->('regular file');
 
-	$gcf2 = PublicInbox::Lg2::new();
-	$gcf2->add_alternate("$tmpdir/objects");
+	$lg2 = PublicInbox::Lg2::new();
+	$lg2->add_alternate("$tmpdir/objects");
 	open $fh, '+>', undef or BAIL_OUT "open: $!";
-	ok($gcf2->cat_oid(fileno($fh), $COPYING), 'cat_oid alternate');
+	ok($lg2->cat_oid(fileno($fh), $COPYING), 'cat_oid alternate');
 	$ck_copying->('alternates after reopen');
 
 	$^O eq 'linux' or skip('pipe tests are Linux-only', 14);
@@ -125,7 +125,7 @@ SKIP: {
 			print $fh $buf or _exit(1);
 			_exit(0);
 		}
-		ok($gcf2->cat_oid(fileno($w), $COPYING), "cat blocking=$blk");
+		ok($lg2->cat_oid(fileno($w), $COPYING), "cat blocking=$blk");
 		close $w or BAIL_OUT "close: $!";
 		is(waitpid($pid, 0), $pid, 'child exited');
 		is($?, 0, 'no error in child');
@@ -136,7 +136,7 @@ SKIP: {
 		$w->blocking($blk);
 		close $r;
 		local $SIG{PIPE} = 'IGNORE';
-		eval { $gcf2->cat_oid(fileno($w), $COPYING) };
+		eval { $lg2->cat_oid(fileno($w), $COPYING) };
 		like($@, qr/writev error:/, 'got writev error');
 	}
 }

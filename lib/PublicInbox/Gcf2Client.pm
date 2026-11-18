@@ -1,7 +1,7 @@
 # Copyright (C) all contributors <meta@public-inbox.org>
 # License: AGPL-3.0+ <https://www.gnu.org/licenses/agpl-3.0.txt>
 
-# connects public-inbox processes to PublicInbox::Lg2::gcf2_loop()
+# connects public-inbox processes to PublicInbox::Gcf2::loop()
 package PublicInbox::Gcf2Client;
 use v5.12;
 use parent qw(PublicInbox::DS);
@@ -14,10 +14,10 @@ use PublicInbox::IO;
 use autodie qw(socketpair);
 
 # fields:
-#	sock => socket to Lg2::gcf2_loop
+#	sock => socket to Gcf2::loop
 # The rest of these fields are compatible with what PublicInbox::Git
 # uses code-sharing
-#	pid => PID of Lg2::gcf2_loop process
+#	pid => PID of Gcf2::loop process
 #	pid.owner => process which spawned {pid}
 #	in => same as {sock}, for compatibility with PublicInbox::Git
 #	inflight => array (see PublicInbox::Git)
@@ -30,7 +30,7 @@ sub new  {
 	$s1->blocking(0);
 	$opt->{0} = $opt->{1} = $s2;
 	my $cmd = [$^X, $^W ? ('-w') : (),
-			qw[-MPublicInbox::Lg2 -e PublicInbox::Lg2::gcf2_loop]];
+			qw[-MPublicInbox::Gcf2 -e PublicInbox::Gcf2::loop]];
 	$self->{inflight} = [];
 	PublicInbox::IO::attach_pid($s1, spawn($cmd, $env, $opt),
 			\&PublicInbox::Git::gcf_drain, $self->{inflight});

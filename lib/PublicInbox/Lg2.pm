@@ -6,9 +6,7 @@ package PublicInbox::Lg2;
 use v5.12;
 use PublicInbox::Spawn qw(which run_qx); # may set PERL_INLINE_DIRECTORY
 use Fcntl qw(SEEK_SET);
-use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use IO::Handle; # autoflush
-use PublicInbox::Git qw($ck_unlinked_packs);
 use PublicInbox::Lock;
 use autodie qw(open seek truncate);
 
@@ -97,7 +95,7 @@ EOM
 }
 
 sub add_alt ($$) {
-	my ($gcf2, $git_dir) = @_;
+	my ($self, $git_dir) = @_;
 	my $objdir = PublicInbox::Git->new($git_dir)->git_path('objects');
 
 	# libgit2 (tested 0.27.7+dfsg.1-0.2 and 0.28.3+dfsg.1-1~bpo10+1
@@ -110,55 +108,10 @@ sub add_alt ($$) {
 	#
 	# See https://bugs.debian.org/975607
 	if (my $s = PublicInbox::IO::try_cat("$objdir/info/alternates")) {
-		$gcf2->add_alternate($_) for ($s =~ m!^(/[^\n]+)\n!gms);
+		$self->add_alternate($_) for ($s =~ m!^(/[^\n]+)\n!gms);
 	}
-	$gcf2->add_alternate($objdir);
+	$self->add_alternate($objdir);
 	1;
-}
-
-# Usage: $^X -MPublicInbox::Lg2 -e PublicInbox::Lg2::gcf2_loop [EXPIRE-TIMEOUT]
-# (see lib/PublicInbox/Gcf2Client.pm)
-sub gcf2_loop (;$) {
-	my $exp = $_[0] || $ARGV[0] || 60; # seconds
-	my $gcf2 = new();
-	my (%seen, $check_at);
-	STDERR->autoflush(1);
-	STDOUT->autoflush(1);
-	my $pid = $$;
-
-	while (<STDIN>) {
-		chomp;
-		my ($oid, $git_dir) = split(/ /, $_, 2);
-		$seen{$git_dir} //= add_alt($gcf2, $git_dir);
-		if (!$gcf2->cat_oid(1, $oid)) {
-			# retry once if missing.  We only get unabbreviated OIDs
-			# from SQLite or Xapian DBs, here, so malicious clients
-			# can't trigger excessive retries:
-			warn "# $$ $oid missing, retrying in $git_dir\n";
-
-			$gcf2 = new();
-			%seen = ($git_dir => add_alt($gcf2, $git_dir));
-			$check_at = clock_gettime(CLOCK_MONOTONIC) + $exp;
-
-			if ($gcf2->cat_oid(1, $oid)) {
-				warn "# $$ $oid found after retry\n";
-			} else {
-				warn "W: $$ $oid missing after retry\n";
-				print "$oid missing\n"; # mimic git-cat-file
-			}
-		} else { # check expiry to deal with deleted pack files
-			my $now = clock_gettime(CLOCK_MONOTONIC);
-			$check_at //= $now + $exp;
-			if ($now > $check_at) {
-				undef $check_at;
-				if (!$ck_unlinked_packs ||
-						$ck_unlinked_packs->($pid)) {
-					$gcf2 = new();
-					%seen = ();
-				}
-			}
-		}
-	}
 }
 
 1;
