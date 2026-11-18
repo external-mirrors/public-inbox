@@ -13,8 +13,8 @@ use PublicInbox::Lg2;
 # this is a singleton since we support any number of git repos
 # from a single object and libgit2 only offers a synchronous API
 our ($exp, %seen, $pid, $check_at, $lg2);
-# $self->{sock} is STDIN (may be blocking, trusted clients only)
-# STDOUT (FD=1) is must be blocking
+# $self->{sock} is STDIN is non-blocking to allow inotify/EVFILT_VNODE
+# STDOUT (FD=1) is must be blocking (trusted clients only)
 
 sub event_step {
 	my ($self) = @_;
@@ -59,6 +59,7 @@ sub loop (;$) {
 	$exp = $_[0] || $ARGV[0] || 60; # seconds
 	$pid = $$;
 	$lg2 = PublicInbox::Lg2::new();
+	STDIN->blocking(0);
 	(bless {}, __PACKAGE__)->new(\*STDIN, EPOLLIN);
 	STDERR->autoflush(1);
 	STDOUT->autoflush(1);
