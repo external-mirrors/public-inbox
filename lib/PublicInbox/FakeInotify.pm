@@ -160,6 +160,7 @@ sub fullname { ${$_[0]} }
 sub IN_DELETE { 0 }
 sub IN_MOVED_FROM { 0 }
 sub IN_DELETE_SELF { 0 }
+sub IN_CREATE { 0 }
 
 package PublicInbox::FakeInotify::GoneEvent;
 use v5.12;
@@ -173,5 +174,7 @@ use v5.12;
 our @ISA = qw(PublicInbox::FakeInotify::GoneEvent);
 
 sub IN_DELETE_SELF { 1 }
+sub IN_DELETE { 0 }
+sub IN_MOVED_FROM { 0 }
 
 1;

@@ -50,14 +50,15 @@ my $di_cb = sub { # PublicInbox::DirIdle callback
 	};
 	if ($f =~ m!\A(.+)/([a-f0-9]{2})/([a-f0-9]{38,})\z!) {
 		my ($objdir, $oidbin) = ($1, pack('H*', $2.$3));
-		# IN_CREATE may happen if using O_TMPFILE + linkat(2)
-		if ($ev->IN_MOVED_TO || $ev->IN_CREATE) {
+		# FakeInotify-friendly
+		if ($ev->IN_DELETE || $ev->IN_MOVED_FROM) {
+			delete $cache{$oidbin};
+		} else { # $ev->IN_MOVED_TO || $ev->IN_CREATE)
 			my %dedupe = ($objdir => undef);
 			$cache{$oidbin} = (keys %dedupe)[0];
-		} elsif ($ev->IN_DELETE || $ev->IN_MOVED_FROM) {
-			delete $cache{$oidbin};
 		}
-	} elsif ($f =~ m!\A(.+)/([a-f0-9]{2})\z! && $ev->IN_CREATE) {
+	} elsif ($f =~ m!\A(.+)/([a-f0-9]{2})\z! &&
+			!$ev->IN_DELETE && !$ev->IN_DELETE_SELF) {
 		my ($objdir, $x2) = ($1, $2);
 		$di->add_watches([ $f ], 1);
 		PublicInbox::Gcf2LooseScan->x2($objdir, $x2);
