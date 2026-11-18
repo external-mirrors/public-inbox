@@ -31,6 +31,7 @@ use PublicInbox::IO;
 our @EXPORT_OK = qw(which spawn popen_rd popen_wr run_die run_wait run_qx);
 our (@RLIMITS, %RLIMITS);
 use autodie qw(close open pipe seek sysseek truncate);
+use PublicInbox::Tmpfile;
 
 BEGIN {
 	@RLIMITS = qw(RLIMIT_CPU RLIMIT_CORE RLIMIT_DATA);
@@ -336,11 +337,11 @@ EOM
 EOM
 		local $ENV{PERL_INLINE_DIRECTORY} = $inline_dir;
 		# CentOS 7.x ships Inline 0.53, 0.64+ has built-in locking
-		my $lk = PublicInbox::Lock->new($inline_dir.
-						'/.public-inbox.lock');
-		my $fh = $lk->lock_acquire;
+		my $lk = PublicInbox::Lock->new(
+			"$inline_dir/.public-inbox.lock")->lock_for_scope;
 		open my $oldout, '>&', \*STDOUT;
 		open my $olderr, '>&', \*STDERR;
+		my $fh = tmpfile 'spawn-build', undef, 1;
 		open STDOUT, '>&', $fh;
 		open STDERR, '>&', $fh;
 		STDERR->autoflush(1);

@@ -8,6 +8,7 @@ use PublicInbox::Spawn qw(which run_qx); # may set PERL_INLINE_DIRECTORY
 use Fcntl qw(SEEK_SET);
 use IO::Handle; # autoflush
 use PublicInbox::Lock;
+use PublicInbox::Tmpfile;
 use autodie qw(open seek truncate);
 
 BEGIN {
@@ -18,9 +19,8 @@ BEGIN {
 		die 'PERL_INLINE_DIRECTORY not defined';
 
 	# CentOS 7.x ships Inline 0.53, 0.64+ has built-in locking
-	my $lk = PublicInbox::Lock->new("$inline_dir/.public-inbox.lock");
-	my $fh = $lk->lock_acquire;
-
+	my $lk = PublicInbox::Lock->new("$inline_dir/.public-inbox.lock")
+				->lock_for_scope;
 	my $pc = which($ENV{PKG_CONFIG} // 'pkg-config') //
 		die "pkg-config missing for libgit2";
 	my ($dir) = (__FILE__ =~ m!\A(.+?)/[^/]+\z!);
@@ -69,6 +69,7 @@ BEGIN {
 	}
 	open my $oldout, '>&', \*STDOUT;
 	open my $olderr, '>&', \*STDERR;
+	my $fh = tmpfile 'lg2-build', undef, 1;
 	open STDOUT, '>&', $fh;
 	open STDERR, '>&', $fh;
 	STDERR->autoflush(1);
