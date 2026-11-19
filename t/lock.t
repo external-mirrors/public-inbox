@@ -3,7 +3,6 @@
 # License: AGPL-3.0+ <https://www.gnu.org/licenses/agpl-3.0.txt>
 use v5.12; use autodie; use PublicInbox::TestCommon;
 use File::Temp 0.19 ();
-use_ok 'PublicInbox::Lock';
 my (@err, %var);
 
 # PI_TEST_RO_BIND should be a read-only bind mount pointing to PI_TEST_RW_MOUNT
@@ -24,6 +23,7 @@ my $rw = File::Temp->newdir('pi-lock-test-XXXX', DIR => $var{rw_mount}) or
 my ($bn) = ("$rw" =~ m!/([^/]+)\z!);
 my $ro = "$var{ro_bind}/$bn";
 -d $ro or plan skip_all => "$ro is not a directory ($!)";
+use_ok 'PublicInbox::Lock';
 {
 	my $lk = PublicInbox::Lock->new("$rw/lock");
 	ok $lk->lock_acquire, 'acquire in rw_mount';
