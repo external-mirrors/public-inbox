@@ -51,5 +51,8 @@ graphics/video/emoji/audio or anything fancy in marketing.  We avoid
 dependencies on complex graphics stacks (firmware, drivers, display
 servers, etc.).
 
+There is no logo and we'll never have one.  This project is intended
+for those who can't afford to view them.
+
 Promoting commercial interests of any kind (including those of hardware
 manufacturers and hosting services) is not welcome.
