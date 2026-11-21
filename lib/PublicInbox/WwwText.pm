@@ -154,7 +154,7 @@ sub inbox_config ($$) {
 	my $inboxdir = '/path/to/top-level-inbox';
 	my $base_url = $ibx->base_url($ctx->{env});
 	$$txt .= <<EOS;
-; Example public-inbox config snippet for a mirror of
+; Example config snippet for a mirror of
 ; $base_url
 ; See public-inbox-config(5) manpage for more details:
 ; https://public-inbox.org/public-inbox-config.html
@@ -204,9 +204,9 @@ sub extindex_config ($$) {
 	my $name = dq_escape($ibx->{name});
 	my $base_url = $ibx->base_url($ctx->{env});
 	$$txt .= <<EOS;
-; Example public-inbox config snippet for the external index (extindex) at:
+; Example config snippet for the external index (extindex) at:
 ; $base_url
-; See public-inbox-config(5)manpage for more details:
+; See public-inbox-config(5) manpage for more details:
 ; https://public-inbox.org/public-inbox-config.html
 [extindex "$name"]
 	topdir = /path/to/extindex-topdir
@@ -299,7 +299,7 @@ sub _mirror_help ($$) {
 	my %seen = ($base_url => 1);
 	my $top_url = $base_url;
 	$top_url =~ s!/[^/]+\z!/!;
-	$$txt .= "public-inbox mirroring instructions\n\n";
+	$$txt .= "inbox mirroring instructions\n\n";
 	if ($ibx->can('cloneurl')) { # PublicInbox::Inbox
 		$$txt .=
 		  "This public inbox may be cloned and mirrored by anyone:\n";
@@ -393,12 +393,12 @@ sub _default_text ($$$) {
 	my $ibx = $ctx->{ibx};
 	my $base_url = $ibx->base_url($ctx->{env});
 	$$txt .= <<EOF;
-public-inbox help for $base_url
+help for $base_url
 
 overview
 --------
 
-  public-inbox uses Message-ID identifiers in URLs.
+  This site uses Message-ID identifiers in URLs.
   One may look up messages by substituting Message-IDs
   (without the leading '<' or trailing '>') into the URL.
   Forward slash ('/') characters in the Message-IDs
@@ -423,7 +423,7 @@ EOF
 search
 ------
 
-  This public-inbox has search functionality provided by Xapian.
+  This inbox has search functionality provided by Xapian.
 
   It supports typical AND, OR, NOT, '+', '-' queries present
   in other search engines.
@@ -452,7 +452,7 @@ EOF
 message threading
 -----------------
 
-  Message threading is enabled for this public-inbox,
+  Message threading is enabled for this inbox,
   additional endpoints for message threads are available:
 
   * $base_url<Message-ID>/T/#u

@@ -219,7 +219,7 @@ sub psgi_triple {
 	my $h = [ 'Content-Type', 'text/html; charset=UTF-8' ];
 	my $gzf = gzf_maybe($h, $ctx->{env});
 	my $zfh = $gzf->zfh;
-	print $zfh '<html><head><title>public-inbox listing</title>',
+	print $zfh '<html><head><title>inbox listing</title>',
 			$ctx->{www}->html_head('+/'),
 			'</head><body>';
 	my $code = 404;

@@ -26,7 +26,7 @@ test_psgi(sub { $www->call(@_) }, sub {
 	my $req = GET('/test/_/text/help/');
 	my $res = $cb->($req);
 	my $content = $res->content;
-	like($content, qr!<title>public-inbox help.*</title>!, 'default help');
+	like($content, qr!<title>help for .*</title>!, 'default help');
 	$req->header('Accept-Encoding' => 'gzip');
 	$res = $cb->($req);
 	is($res->header('Content-Encoding'), 'gzip', 'got gzip encoding');
@@ -40,7 +40,7 @@ test_psgi(sub { $www->call(@_) }, sub {
 	like $res->header('Content-Type'), qr!\Atext/plain\b!,
 		'got text/plain Content-Type';
 	$content = $res->content;
-	like $content, qr!public-inbox help!, 'default help';
+	like $content, qr!help for!, 'default help';
 
 	$req->header('Accept-Encoding' => 'gzip');
 	$res = $cb->($req);
