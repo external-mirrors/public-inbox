@@ -341,7 +341,7 @@ EOM
 			"$inline_dir/.public-inbox.lock")->lock_for_scope;
 		open my $oldout, '>&', \*STDOUT;
 		open my $olderr, '>&', \*STDERR;
-		my $fh = tmpfile 'spawn-build', undef, 1;
+		my $fh = tmpfile 'spawn-build', undef, 1 // die "tmpfile: $!";
 		open STDOUT, '>&', $fh;
 		open STDERR, '>&', $fh;
 		STDERR->autoflush(1);

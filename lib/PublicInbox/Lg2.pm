@@ -69,7 +69,7 @@ BEGIN {
 	}
 	open my $oldout, '>&', \*STDOUT;
 	open my $olderr, '>&', \*STDERR;
-	my $fh = tmpfile 'lg2-build', undef, 1;
+	my $fh = tmpfile 'lg2-build', undef, 1 // die "tmpfile: $!";
 	open STDOUT, '>&', $fh;
 	open STDERR, '>&', $fh;
 	STDERR->autoflush(1);
