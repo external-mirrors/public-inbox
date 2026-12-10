@@ -97,7 +97,7 @@ sub read {
 				$w->cancel if $ev->mask & autocancel;
 			} elsif ($mask & IN_Q_OVERFLOW) {
 				carp 'E: IN_Q_OVERFLOW, too busy? (non-fatal)'
-			} else {
+			} elsif (!($mask & IN_IGNORED)) {
 				carp "BUG? wd:$wd unknown (non-fatal)";
 			}
 		}

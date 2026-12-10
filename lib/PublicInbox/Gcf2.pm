@@ -45,7 +45,7 @@ my $di_cb = sub { # PublicInbox::DirIdle callback
 	my ($ev) = @_; # $ev: Linux::Inotify2::Event or duck type
 	my $f = $ev->fullname // do {
 		warn '# mask=', sprintf('0x%x', $ev->mask),
-			' name=', $ev->name, "\n";
+			' name=', $ev->name, "\n" if !$ev->IN_IGNORED;
 		return;
 	};
 	if ($f =~ m!\A(.+)/([a-f0-9]{2})/([a-f0-9]{38,})\z!) {
