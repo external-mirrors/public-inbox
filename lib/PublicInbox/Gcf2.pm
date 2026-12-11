@@ -138,6 +138,11 @@ sub event_step {
 	$self->requeue if $self->rbuf_size;
 }
 
+sub close {
+	$_[0]->SUPER::close;
+	exit;
+}
+
 # Usage: $^X -MPublicInbox::Gcf2 -e PublicInbox::Gcf2::loop [EXPIRE-TIMEOUT]
 # (see lib/PublicInbox/Gcf2Client.pm)
 sub loop (;$) {
