@@ -4,8 +4,9 @@
 use v5.12;
 use PublicInbox::TestCommon;
 use Cwd qw(getcwd);
-use autodie qw(open close truncate);
+use autodie qw(open close pipe truncate);
 use PublicInbox::Import;
+use PublicInbox::Spawn qw(popen_rd);
 use PublicInbox::DS;
 use PublicInbox::IO qw(try_cat);
 use POSIX qw(SEEK_SET);
@@ -127,6 +128,51 @@ my $wait_match = sub {
 	my ($hit, $total) = $wait_match->($err_f, qr! hits/total: (\d+)/(\d+)!);
 	is $hit, $cache_after[0] + 1, 'cache hit';
 	is $total, $cache_after[1] + 1, 'total incremented';
+
+	SKIP: {
+		my $nmb = $ENV{TEST_BIG_MB} or skip 'TEST_BIG_MB not set', 1;
+		@cache_before = @cache_after;
+		truncate $err, 0;
+		pipe(my $r, my $w);
+		my @pack_a = glob("$git_a/objects/pack/*.*");
+		my $rhash = popen_rd(['git', "--git-dir=$git_a",
+					qw(hash-object -w --stdin)],
+					undef, { 0 => $r });
+		close $r;
+		my $blob = ' ' x 1024 ** 2;
+		for (1..$nmb) { print $w $blob }
+		close $w;
+		my $expect = $nmb * length($blob);
+		undef $blob;
+		chomp(my $hex = <$rhash>);
+		close $rhash;
+		$tries = 100;
+		my $x2 = substr(my $x_rest = $hex, 0, 2, '');
+		ok -f "$git_a/objects/$x2/$x_rest", 'loose object written';
+		my @pack_b = glob("$git_a/objects/pack/*.*");
+		is_deeply \@pack_a, \@pack_b, 'hash-object -w did not pack';
+		do {
+			@cache_after = $wait_match->($err_f,
+				qr! hits/total: (\d+)/(\d+) size: (\d+)!s,
+				$poke);
+		} while ($cache_after[2] == $cache_before[2] && --$tries);
+		is $cache_after[2], $cache_before[2] + 1, 'new object cached';
+		$gcf2c->gcf2_async("$hex $git_a\n", sub {
+			my ($bref, $oid, $type, $size, $arg) = @_;
+			is length($$bref), $expect, 'blob expected';
+			is $expect, $size, 'size correct';
+			is $type, 'blob', 'type corrrect';
+			undef $expect;
+		});
+		$gcf2c->cat_async_step($gcf2c->{inflight});
+		is $expect, undef, 'callback called';
+		truncate $err, 0;
+		$poke->();
+		($hit, $total) = $wait_match->($err_f,
+						qr! hits/total: (\d+)/(\d+)!);
+		is $hit, $cache_after[0] + 1, 'cache hit';
+		is $total, $cache_after[1] + 1, 'total incremented';
+	}
 }
 is $called, 5, 'gcf2_async callbacks hit';
 done_testing;
