@@ -99,6 +99,8 @@ static int writev_data(int fd, const size_t vec_capa, struct iovec *vec)
 	/* same trailer as git-cat-file --batch */
 	vec[2].iov_len = 1;
 	vec[2].iov_base = "\n";
+	if (vec[0].iov_len == 0)
+		--nvec;
 
 	do {
 		ssize_t w = writev(fd, vec + vec_capa - nvec, nvec);
