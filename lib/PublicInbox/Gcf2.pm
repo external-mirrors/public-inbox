@@ -13,7 +13,7 @@ use PublicInbox::Syscall qw(EPOLLET EPOLLIN);
 use PublicInbox::Lg2;
 use PublicInbox::DirIdle;
 use PublicInbox::IO qw(read_all);
-use Compress::Zlib qw(uncompress);
+use Compress::Raw::Zlib;
 use Errno qw(ENOENT);
 my $total_size = eval {
 	require Devel::Size;
@@ -72,15 +72,30 @@ sub loose_cache_hit ($) {
 	my $x2 = substr $oidhex, 0, 2, '';
 	if (open my $fh, '<', "$objdir/$x2/$oidhex") {
 		eval {
-			my ($hdr, $data) = split /\0/s,
-					uncompress(read_all $fh), 2;
-			$hdr =~ /\A\w+ ([0-9]+)\z/ or die "bad header\n";
-			my $len = length $data;
-			$1 == $len or die <<EOM;
-hdr=<$hdr> doesn't match decoded length=$len
-EOM
-			PublicInbox::Lg2::writev_wait(1,
-						"$x2$oidhex $hdr\n", $data);
+			my $out = $x2.$oidhex.' ';
+			my $off = length $out;
+			my ($crz, $st) = Compress::Raw::Zlib::Inflate->new(
+						-Bufsize => 4096,
+						-WindowBits => MAX_WBITS,
+						-AppendOutput => 1);
+			$st == Z_OK or die "Inflate->new: $st";
+			$st = $crz->inflate(scalar read_all($fh), $out);
+			$st == Z_STREAM_END or die "->inflate: $st";
+
+			# no regexps here since they double heap use
+			my $hdr_end = index $out, "\0", $off;
+			$hdr_end > 0 or die 'no NUL found';
+			substr $out, $hdr_end, 1, "\n"; # s/\0/\n/s
+			my $len_beg = index $out, ' ', $off;
+			$len_beg > 0 or die 'no SP found';
+			my $len = substr $out, $len_beg + 1,
+					$hdr_end - $len_beg - 1;
+			$len =~ /\A[0-9]+\z/ or die "len=$len not an int";
+			my $got = length($out) - $hdr_end - 1;
+			$len == $got or die 'hdr=<', substr($out, 0, $hdr_end),
+					"> doesn't match decoded length=$len\n";
+			# TODO use DS->write
+			PublicInbox::Lg2::writev_wait(1, '', $out);# appends LF
 		};
 		return 1 if !$@;
 		warn "W: $objdir/$x2/$oidhex: $@";
