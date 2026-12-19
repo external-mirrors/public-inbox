@@ -60,10 +60,13 @@ sub thread {
 		# everything is perfectly referenced, only the last ref
 		# matters.
 		my $prev;
+		my $n_ghost = 0;
 		for my $ref ($smsg->{references} =~ m/$MID_EXTRACT/go) {
 			# Find a Container object for the given Message-ID
-			my $cont = $id_table{$ref} //=
+			my $cont = $id_table{$ref} //= do {
+				++$n_ghost;
 				PublicInbox::SearchThread::Msg::ghost($ref);
+			};
 
 			# Link the References field's Containers together in
 			# the order implied by the References header
@@ -79,6 +82,7 @@ sub thread {
 				$prev->add_child($cont);
 			}
 			$prev = $cont;
+			last if $n_ghost > 200;
 		}
 
 		# C. Set the parent of this message to be the last element in
