@@ -54,13 +54,13 @@ sub thread {
 			defined($_->{references});
 		}
 	} @$msgs;
+	my $n_ghost = 0;
 	for my $smsg (@kids) {
 		# This loop exists to help fill in gaps left from missing
 		# messages.  It is not needed in a perfect world where
 		# everything is perfectly referenced, only the last ref
 		# matters.
 		my $prev;
-		my $n_ghost = 0;
 		for my $ref ($smsg->{references} =~ m/$MID_EXTRACT/go) {
 			# Find a Container object for the given Message-ID
 			my $cont = $id_table{$ref} //= do {
