@@ -489,6 +489,7 @@ sub msg_page {
 sub serve_git {
 	my ($ctx, $epoch, $path) = @_;
 	my $ibx = $ctx->{ibx};
+	return r404() if !$ibx->can('git_epoch');
 	my $git = defined $epoch ? $ibx->git_epoch($epoch) : $ibx->git;
 	$git ? PublicInbox::GitHTTPBackend::serve($ctx->{env},
 		$git, $path, $ctx->{www}->{pi_cfg}) : r404();
